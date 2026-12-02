@@ -32,4 +32,5 @@ jobs:
       platform: 'proxmox'
       module-path: 'deploy/tofu/proxmox-lxc'
       module-name: 'lab-service'
+      oras-version: '1.4.0'
       version: ${{ needs.release.outputs.version }}

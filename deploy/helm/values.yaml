@@ -1,7 +1,7 @@
 app:
   name: lab-service
   image:
-    repository: nginxinc/nginx-unprivileged
+    repository: docker.io/nginxinc/nginx-unprivileged
     tag: alpine
     pullPolicy: IfNotPresent
   replicaCount: 1
@@ -13,7 +13,7 @@ app:
       memory: 256Mi
   securityContext:
     allowPrivilegeEscalation: false
-    readOnlyRootFilesystem: false
+    readOnlyRootFilesystem: true
     capabilities:
       drop:
         - ALL

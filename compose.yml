@@ -1,7 +1,7 @@
 services:
   lab-service:
     container_name: lab-service
-    image: nginxinc/nginx-unprivileged:alpine
+    image: docker.io/nginxinc/nginx-unprivileged:alpine
     restart: unless-stopped
     ports:
       - "8080:8080"

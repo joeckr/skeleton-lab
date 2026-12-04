@@ -33,4 +33,5 @@ jobs:
       contents: write
     uses: joeckr/ci-templates/.github/workflows/semantic.yml@d8203e10dc3d152ab0757fb0c76df30aceab38fe  # v1.25.0
     with:
+      chart-path: 'deploy/helm'
       dry-run: true

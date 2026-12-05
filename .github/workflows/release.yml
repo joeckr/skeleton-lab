@@ -22,6 +22,8 @@ jobs:
     uses: joeckr/ci-templates/.github/workflows/push-helm-ghcr.yml@d8203e10dc3d152ab0757fb0c76df30aceab38fe  # v1.25.0
     with:
       charts-dir: 'deploy/helm'
+      # Remove dry-run once ready to publish this Helm chart to GHCR
+      dry-run: true
 
   tofu:
     needs: [release]
@@ -36,3 +38,5 @@ jobs:
       module-name: 'lab-service'
       oras-version: '1.4.0'
       version: ${{ needs.release.outputs.version }}
+      # Remove dry-run once ready to publish this OpenTofu module to GHCR
+      dry-run: true

@@ -8,7 +8,8 @@ This skeleton keeps [`deploy/helm/`](../deploy/helm/) as the **single source of 
 |---|---|---|
 | **Podman / Docker Compose** | [`compose.yml`](../compose.yml) | Local workstation / container runtime |
 | **Helm Chart** | [`deploy/helm/`](../deploy/helm/) | Kubernetes clusters (and OCI chart source for Quadlet `.kube`) |
-| **OpenTofu + Ansible (Proxmox LXC)** | [`deploy/tofu/proxmox-lxc/`](../deploy/tofu/proxmox-lxc/) | Self-contained, OCI-publishable Proxmox LXC module with bundled Ansible (`ansible/`) |
+| **OpenTofu + Ansible (Proxmox LXC)** | [`deploy/tofu/proxmox/lxc/`](../deploy/tofu/proxmox/lxc/) | Self-contained, OCI-publishable Proxmox LXC module with bundled Ansible (`ansible/`) |
+| **OpenTofu (Proxmox Native OCI)** | [`deploy/tofu/proxmox/oci/`](../deploy/tofu/proxmox/oci/) | Experimental Proxmox VE 9.1+ native OCI-to-LXC (no Ansible/Podman; single container image) |
 
 ---
 
@@ -56,13 +57,13 @@ For full cluster validation steps, see [Testing & Validation](testing.md).
 
 ## 3. Proxmox VE LXC via OpenTofu + Ansible + Quadlet `.kube`
 
-Rather than maintaining a duplicate container definition, [`deploy/tofu/proxmox-lxc/ansible/playbook.yml`](../deploy/tofu/proxmox-lxc/ansible/playbook.yml) is bundled inside the OpenTofu module so the module can be published as a self-contained OCI artifact to GHCR. It renders `helm_chart_ref` (either an OCI chart URL like `oci://ghcr.io/joeckr/charts/lab-service` or `../../helm` locally) on the control node (with `ingress.enabled=false`) and deploys it as a native **Podman Quadlet `.kube` unit** (`/etc/containers/systemd/lab-service.kube` + `0600` `/etc/containers/systemd/lab-service.yaml`) on the LXC host.
+Rather than maintaining a duplicate container definition, [`deploy/tofu/proxmox/lxc/ansible/playbook.yml`](../deploy/tofu/proxmox/lxc/ansible/playbook.yml) is bundled inside the OpenTofu module so the module can be published as a self-contained OCI artifact to GHCR. It renders `helm_chart_ref` (either an OCI chart URL like `oci://ghcr.io/joeckr/charts/lab-service` or `../../../helm` locally) on the control node (with `ingress.enabled=false`) and deploys it as a native **Podman Quadlet `.kube` unit** (`/etc/containers/systemd/lab-service.kube` + `0600` `/etc/containers/systemd/lab-service.yaml`) on the LXC host.
 
-[`deploy/tofu/proxmox-lxc/`](../deploy/tofu/proxmox-lxc/) provisions the unprivileged Proxmox LXC and invokes the Ansible playbook automatically via the `ansible/ansible` provider:
+[`deploy/tofu/proxmox/lxc/`](../deploy/tofu/proxmox/lxc/) provisions the unprivileged Proxmox LXC and invokes the Ansible playbook automatically via the `ansible/ansible` provider:
 
 ```sh
 # 1. Copy example variables and customize
-cp deploy/tofu/proxmox-lxc/terraform.tfvars.example deploy/tofu/proxmox-lxc/terraform.tfvars
+cp deploy/tofu/proxmox/lxc/terraform.tfvars.example deploy/tofu/proxmox/lxc/terraform.tfvars
 
 # 2. Export Proxmox API credentials
 export PROXMOX_VE_API_TOKEN="user@pam!token-id=token-secret"
@@ -80,7 +81,7 @@ mise run tofu-destroy
 You can also run the bundled Ansible playbook standalone against any existing Linux host or LXC:
 
 ```sh
-cp deploy/tofu/proxmox-lxc/ansible/inventory.example.yml deploy/tofu/proxmox-lxc/ansible/inventory.yml
+cp deploy/tofu/proxmox/lxc/ansible/inventory.example.yml deploy/tofu/proxmox/lxc/ansible/inventory.yml
 mise run ansible-check
 mise run ansible-deploy
 ```
@@ -97,8 +98,10 @@ To add another deployment method (e.g., another OpenTofu target, Kustomize overl
 deploy/
 ├── helm/
 ├── tofu/
-│   └── proxmox-lxc/
-│       └── ansible/
+│   └── proxmox/
+│       ├── lxc/
+│       │   └── ansible/
+│       └── oci/
 └── <new-method>/
 ```
 

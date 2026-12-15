@@ -22,6 +22,7 @@ jobs:
     uses: joeckr/ci-templates/.github/workflows/push-helm-ghcr.yml@b7d7254b4894c0ab3673e08e565c84e393e00679  # v1.25.1
     with:
       charts-dir: 'deploy/helm'
+      dry-run: true
 
   tofu-proxmox-lxc:
     needs: [release]
@@ -37,6 +38,7 @@ jobs:
       module-name: 'lab-service'
       oras-version: '1.4.0'
       version: ${{ needs.release.outputs.version }}
+      dry-run: true
 
   tofu-proxmox-oci:
     needs: [release]
@@ -52,3 +54,4 @@ jobs:
       module-name: 'lab-service'
       oras-version: '1.4.0'
       version: ${{ needs.release.outputs.version }}
+      dry-run: true

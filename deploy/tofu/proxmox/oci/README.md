@@ -2,8 +2,8 @@
 
 Self-contained, OCI-publishable OpenTofu module for running a single OCI container image directly as an unprivileged Proxmox VE 9.1+ LXC container using `proxmox_oci_image` and `proxmox_virtual_environment_container` via the [`bpg/proxmox`](https://registry.terraform.io/providers/bpg/proxmox/latest/docs) provider.
 
-> [!NOTE]
-> Native OCI-to-LXC support in Proxmox VE 9.1+ is still maturing. Unlike [`proxmox/lxc`](../lxc/), this target does **not** use Ansible, SSH, Podman Quadlets, or `deploy/helm/` — it runs a single OCI image directly on Proxmox. For multi-container pods, sidecars, or `podman auto-update`, prefer `proxmox/lxc`.
+> [!WARNING]
+> **Experimental / May Be Untested:** Native OCI-to-LXC is a new deployment capability released in Proxmox VE 9.1+ and is **not guaranteed to work** — this target is experimental, may be untested, and is included for experimentation. Unlike [`proxmox/lxc`](../lxc/), this target does **not** use Ansible, SSH, Podman Quadlets, or `deploy/helm/` — it runs a single OCI image directly on Proxmox. For multi-container pods, sidecars, or `podman auto-update`, prefer `proxmox/lxc`.
 
 ## Prerequisites
 

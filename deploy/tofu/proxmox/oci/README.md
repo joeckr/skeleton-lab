@@ -2,8 +2,8 @@
 
 Self-contained, OCI-publishable OpenTofu module for running a single OCI container image directly as an unprivileged Proxmox VE 9.1+ LXC container using `proxmox_oci_image` and `proxmox_virtual_environment_container` via the [`bpg/proxmox`](https://registry.terraform.io/providers/bpg/proxmox/latest/docs) provider.
 
-> [!NOTE]
-> Native OCI-to-LXC support in Proxmox VE 9.1+ is still maturing. Unlike [`proxmox/lxc`](../lxc/), this target does **not** use Ansible, SSH, Podman Quadlets, or `deploy/helm/` — it runs a single OCI image directly on Proxmox. For multi-container pods, sidecars, or `podman auto-update`, prefer `proxmox/lxc`.
+> [!WARNING]
+> **Experimental / May Be Untested:** Native OCI-to-LXC is a new deployment capability released in Proxmox VE 9.1+ and is **not guaranteed to work** — this target is experimental, may be untested, and is included for experimentation. Unlike [`proxmox/quadlets`](../quadlets/), this target does **not** use Ansible, SSH, Podman Quadlets, or `deploy/helm/` — it runs a single OCI image directly on Proxmox. For multi-container pods, sidecars, or `podman auto-update`, prefer `proxmox/quadlets`.
 
 ## Prerequisites
 
@@ -67,7 +67,7 @@ No modules.
 | <a name="input_network_bridge"></a> [network\_bridge](#input\_network\_bridge) | Proxmox network bridge for eth0 | `string` | `"vmbr0"` | no |
 | <a name="input_node_name"></a> [node\_name](#input\_node\_name) | Target Proxmox VE node name (requires Proxmox VE 9.1+ for native OCI image support) | `string` | n/a | yes |
 | <a name="input_oci_image_file_name"></a> [oci\_image\_file\_name](#input\_oci\_image\_file\_name) | Optional custom filename for the pulled OCI image tar in the template datastore | `string` | `null` | no |
-| <a name="input_oci_image_reference"></a> [oci\_image\_reference](#input\_oci\_image\_reference) | Fully qualified OCI container image reference to pull on Proxmox VE 9.1+ | `string` | `"docker.io/nginxinc/nginx-unprivileged:alpine"` | no |
+| <a name="input_oci_image_reference"></a> [oci\_image\_reference](#input\_oci\_image\_reference) | Fully qualified OCI container image reference to pull on Proxmox VE 9.1+ | `string` | `"dhi.io/nginx:1.30.9-debian13"` | no |
 | <a name="input_os_type"></a> [os\_type](#input\_os\_type) | LXC OS type for the OCI image ('unmanaged' is recommended for OCI application containers) | `string` | `"unmanaged"` | no |
 | <a name="input_proxmox_api_token"></a> [proxmox\_api\_token](#input\_proxmox\_api\_token) | Proxmox VE API token (user@realm!token-id=secret). Leave null to use PROXMOX\_VE\_API\_TOKEN env var. | `string` | `null` | no |
 | <a name="input_proxmox_endpoint"></a> [proxmox\_endpoint](#input\_proxmox\_endpoint) | Proxmox VE API endpoint URL (e.g. https://pve.example.com:8006/) | `string` | n/a | yes |

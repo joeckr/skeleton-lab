@@ -1,8 +1,8 @@
 app:
   name: lab-service
   image:
-    repository: docker.io/nginxinc/nginx-unprivileged
-    tag: alpine
+    repository: dhi.io/nginx
+    tag: "1.30.9-debian13"
     pullPolicy: IfNotPresent
   replicaCount: 1
   port: 8080
@@ -22,7 +22,7 @@ app:
     runAsNonRoot: true
     seccompProfile:
       type: RuntimeDefault
-    fsGroup: 1031
+    fsGroup: 65532
   tolerations:
     - key: "node-role.kubernetes.io/control-plane"
       operator: "Exists"

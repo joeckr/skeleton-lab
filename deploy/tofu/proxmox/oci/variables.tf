@@ -60,7 +60,7 @@ variable "start_on_boot" {
 variable "oci_image_reference" {
   description = "Fully qualified OCI container image reference to pull on Proxmox VE 9.1+"
   type        = string
-  default     = "docker.io/nginxinc/nginx-unprivileged:alpine"
+  default     = "dhi.io/nginx:1.30.9-debian13"
 }
 
 variable "oci_image_file_name" {

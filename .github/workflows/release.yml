@@ -35,7 +35,7 @@ jobs:
       platform: 'proxmox'
       subpath: 'quadlets'
       module-path: 'deploy/tofu/proxmox/quadlets'
-      module-name: 'lab-service'
+      module-name: 'service'
       oras-version: '1.4.0'
       version: ${{ needs.release.outputs.version }}
       dry-run: true
@@ -51,7 +51,7 @@ jobs:
       platform: 'proxmox'
       subpath: 'oci'
       module-path: 'deploy/tofu/proxmox/oci'
-      module-name: 'lab-service'
+      module-name: 'service'
       oras-version: '1.4.0'
       version: ${{ needs.release.outputs.version }}
       dry-run: true

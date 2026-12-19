@@ -50,9 +50,8 @@ Extended guides live under [`docs/`](docs/README.md):
 ```text
 .
 ├── .github/
-│   ├── dependabot.yml
+│   ├── renovate.json                # Renovate dependency update configuration
 │   └── workflows/
-│       ├── dependabot-auto-merge.yml
 │       ├── lint.yml                 # Lints workflows, commits, and shell scripts
 │       ├── security.yml             # Scans for secrets and audits workflow security
 │       ├── release.yml              # Semantic release and Helm chart publishing to GHCR

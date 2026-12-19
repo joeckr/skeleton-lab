@@ -1,0 +1,89 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "assignees": [
+    "joeckr"
+  ],
+  "reviewers": [
+    "joeckr"
+  ],
+  "schedule": [
+    "before 6am on Monday"
+  ],
+  "minimumReleaseAge": "7 days",
+  "platformAutomerge": true,
+  "hostRules": [
+    {
+      "matchHost": "dhi.io",
+      "hostType": "docker",
+      "username": "joeckr",
+      "password": "{{ secrets.DHI_TOKEN }}"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Group GitHub Actions updates into one ci PR",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "github-actions",
+      "semanticCommitType": "ci",
+      "automerge": true
+    },
+    {
+      "description": "Group mise.toml tool updates into one chore PR",
+      "matchManagers": [
+        "mise"
+      ],
+      "groupName": "mise-tools",
+      "semanticCommitType": "chore",
+      "automerge": true
+    },
+    {
+      "description": "Automerge minor and patch updates for OpenTofu, Helm, Compose, and Quadlets",
+      "matchManagers": [
+        "terraform",
+        "helm-values",
+        "helmv3",
+        "docker-compose",
+        "custom.regex"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "semanticCommitType": "fix",
+      "automerge": true
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Track OCI images in Podman Quadlet .container units",
+      "managerFilePatterns": [
+        "/^deploy/quadlets/.*\\.container$/"
+      ],
+      "matchStrings": [
+        "Image=(?<depName>[^:@\\s]+):(?<currentValue>[^@\\s]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "Track pinned sops_version in Ansible playbook",
+      "managerFilePatterns": [
+        "/^deploy/ansible/playbook\\.yml$/"
+      ],
+      "matchStrings": [
+        "sops_version:\\s*\"(?<currentValue>[^\"]+)\""
+      ],
+      "depNameTemplate": "getsops/sops",
+      "datasourceTemplate": "github-releases"
+    }
+  ]
+}

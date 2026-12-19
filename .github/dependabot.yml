@@ -14,7 +14,20 @@ updates:
       prefix: "fix"
       include: "scope"
   - package-ecosystem: "terraform"
-    directory: "/deploy/tofu/proxmox/quadlets"
+    directory: "/deploy/tofu/proxmox/fcos"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    assignees:
+      - "joeckr"
+    reviewers:
+      - "joeckr"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+  - package-ecosystem: "terraform"
+    directory: "/deploy/tofu/proxmox/lxc"
     schedule:
       interval: "weekly"
     cooldown:

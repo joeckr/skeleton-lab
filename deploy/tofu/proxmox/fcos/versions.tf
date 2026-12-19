@@ -8,9 +8,5 @@ terraform {
       source  = "bpg/proxmox"
       version = "~> 0.78"
     }
-    ansible = {
-      source  = "ansible/ansible"
-      version = "~> 1.3"
-    }
   }
 }

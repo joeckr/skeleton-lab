@@ -1,0 +1,27 @@
+# Copy to terraform.tfvars (gitignored) and set your Proxmox endpoint and FCOS template VMID.
+# Provide your Proxmox API token (root@pam required for kvm_arguments) in ~/.tofu/.env:
+#   PROXMOX_VE_API_TOKEN=root@pam!tofu=<token-value>
+
+proxmox_endpoint = "https://pve.example.com:8006/"
+proxmox_insecure = true
+node_name        = "pve"
+template_vm_id   = 9000
+hostname         = "lab-service"
+datastore_id     = "local-lvm"
+network_bridge   = "vmbr0"
+
+# Ignition + ansible-pull GitOps settings
+git_repo_url          = "https://github.com/joeckr/skeleton-lab.git"
+git_branch            = "main"
+ansible_pull_playbook = "deploy/ansible/playbook.yml"
+ansible_pull_interval = "15m"
+
+# Optional: private GitHub repo deploy key, SOPS age key, DHI/GHCR credentials, & Uptime Kuma push URL
+# git_repo_url        = "git@github.com:joeckr/private-client-repo.git"
+# git_deploy_key_file = "/Users/you/.ssh/client_deploy_key"
+# sops_age_key_file   = "/Users/you/.config/sops/age/client-keys.txt"
+# heartbeat_url       = "https://status.example.com/api/push/<push-token>?status=up&msg=OK"
+# registry_auths = {
+#   "dhi.io"  = { username = "joeckr", token = "<dhi-or-docker-pat>" }
+#   "ghcr.io" = { username = "joeckr", token = "<ghcr-read-packages-pat>" }
+# }

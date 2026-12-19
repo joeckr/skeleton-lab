@@ -1,0 +1,29 @@
+# Copy to terraform.tfvars (gitignored) and set your Proxmox endpoint.
+# Export your Proxmox API token (or place it in ~/.tofu/.env):
+#   PROXMOX_VE_API_TOKEN=terraform@pve!lab=<token-value>
+
+proxmox_endpoint = "https://pve.example.com:8006/"
+proxmox_insecure = true
+node_name        = "pve"
+hostname         = "lab-service"
+template_file_id = "local:vztmpl/debian-13-standard_13.1-2_amd64.tar.zst"
+datastore_id     = "local-lvm"
+network_bridge   = "vmbr0"
+ipv4_address     = "dhcp"
+
+# Day-1 ansible-pull GitOps bootstrap
+enable_ansible_pull   = true
+git_repo_url          = "https://github.com/joeckr/skeleton-lab.git"
+git_branch            = "main"
+ansible_pull_playbook = "deploy/ansible/playbook.yml"
+ansible_pull_interval = "15m"
+
+# Optional: private GitHub repo deploy key, SOPS age key, DHI/GHCR credentials, & Uptime Kuma push URL
+# git_repo_url        = "git@github.com:joeckr/private-client-repo.git"
+# git_deploy_key_file = "/Users/you/.ssh/client_deploy_key"
+# sops_age_key_file   = "/Users/you/.config/sops/age/client-keys.txt"
+# heartbeat_url       = "https://status.example.com/api/push/<push-token>?status=up&msg=OK"
+# registry_auths = {
+#   "dhi.io"  = { username = "joeckr", token = "<dhi-or-docker-pat>" }
+#   "ghcr.io" = { username = "joeckr", token = "<ghcr-read-packages-pat>" }
+# }

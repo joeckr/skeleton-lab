@@ -1,19 +1,23 @@
-# GitOps with Flux CD, `tofu-controller`, and External Secrets
+# GitOps with Flux CD, `tofu-controller`, `ansible-pull`, and External Secrets
 
-This skeleton is designed so **Flux CD** acts as the single GitOps operator for both deployment targets:
+This skeleton is designed so **Flux CD** reconciles your infrastructure and Kubernetes workloads, while **`ansible-pull` + Podman Quadlets** keep Proxmox LXC applications continuously up to date from GitHub and container registries:
 
 - **Kubernetes (`deploy/helm/`)** — Reconciled via Flux `HelmRelease`.
-- **Proxmox VE LXC (`deploy/tofu/proxmox/quadlets/` with bundled `ansible/` rendering `helm_chart_ref` to a Quadlet `.kube` unit)** — Published as an OCI module artifact to GHCR (`oci://ghcr.io/<org>/tofu/proxmox/quadlets/lab-service`) and reconciled via Flux [`tofu-controller`](https://github.com/flux-iac/tofu-controller) using an Ansible + Helm `tf-runner` image.
-- **Secrets (Both Targets)** — Synced from your secret store into Kubernetes `Secret` objects by **External Secrets Operator (ESO)** and injected into Helm and OpenTofu/Ansible without committing credentials to Git.
+- **Proxmox VE LXC Day-1 & Secrets (`deploy/tofu/proxmox/lxc/`)** — Reconciled directly from Git via Flux [`tofu-controller`](https://github.com/flux-iac/tofu-controller) using the **stock minimal `tf-runner` image** (no custom Ansible/Helm runner image required).
+- **Proxmox VE LXC Day-2 App Updates (`deploy/ansible/` + `deploy/quadlets/`)** — Reconciled inside the LXC by `ansible-pull.timer` pulling directly from GitHub, plus `podman-auto-update.timer` pulling new OCI image digests.
+- **Secrets (Both Targets)** — Synced from your secret store into Kubernetes `Secret` objects by **External Secrets Operator (ESO)**.
 
 ```text
-Git Repo (main) — Single Source of Truth: deploy/helm/
+Git Repo (main)
   ├── deploy/helm/       ──> Flux HelmRelease ──> K8s Pod (mounts ESO Secret via existingSecret)
-  └── deploy/tofu/       ──> Flux tofu-controller (Ansible + Helm runner)
-        ├── bpg/proxmox  ──> Provisions/updates Proxmox LXC
-        └── ansible      ──> Renders deploy/helm/ (0600 YAML w/ secrets) + .kube Quadlet + restarts systemd
-                               ▲
-External Secret Store ──> ESO ─┴─> K8s Secrets (Proxmox token, SSH key, app_secrets)
+  ├── deploy/tofu/       ──> Flux tofu-controller (stock tf-runner)
+  │     └── bpg/proxmox  ──> Provisions Proxmox LXC + bootstraps ansible-pull.timer + 0600 secrets .env
+  │                            ▲
+  │ External Secrets ──> ESO ──┘ (Proxmox token, Day-1 SSH key, app_secrets)
+  │
+  └── deploy/quadlets/ + deploy/ansible/
+        └── Pulled periodically by ansible-pull.timer INSIDE the LXC ──> /etc/containers/systemd/
+              └── podman-auto-update.timer pulls newer container image digests automatically
 ```
 
 ---
@@ -22,11 +26,11 @@ External Secret Store ──> ESO ─┴─> K8s Secrets (Proxmox token, SSH key
 
 Create `ExternalSecret` resources in your Flux cluster repo to materialize Kubernetes `Secret` objects:
 
-1. **Proxmox API token** (`proxmox-credentials`) — contains key `proxmox_api_token` (or `PROXMOX_VE_API_TOKEN`).
-2. **SSH private key** (`lab-service-ssh-key`) — contains key `id_ed25519` (mounted as a file into the `tofu-controller` runner pod).
-3. **Application secrets** (`lab-service-secrets`) — contains application key/value pairs:
+1. **Proxmox API token** (`proxmox-credentials`) — contains key `proxmox_api_token`.
+2. **Day-1 SSH private key** (`lab-service-ssh-key`) — contains key `id_ed25519` (mounted read-only at `/etc/ssh-key/id_ed25519` into the `tofu-controller` runner pod for Day-1 bootstrap and secret rotations).
+3. **Application secrets** (`lab-service-secrets` / `lab-service-tofu-secrets`):
    - Used directly by Helm on Kubernetes via `secret.existingSecret: lab-service-secrets`.
-   - Passed to OpenTofu as a JSON-encoded map in key `app_secrets` so Ansible renders them into the Helm `Secret` (`secret.create=true`) inside `/etc/containers/systemd/lab-service.yaml` (`0600`, `no_log: true`) consumed by Podman Quadlet `.kube`.
+   - Passed to OpenTofu as a JSON-encoded map in key `app_secrets` so OpenTofu writes `/etc/containers/systemd/<hostname>.env` (`0600`) on the LXC, which `ansible-pull` automatically wires via `/etc/containers/systemd/<hostname>.container.d/10-secrets.conf`.
 
 Example `ExternalSecret` for `app_secrets` (JSON map for `tofu-controller` `varsFrom`):
 
@@ -61,29 +65,28 @@ spec:
 
 ---
 
-## 2. Reconciling Proxmox LXC + Quadlet via Flux `tofu-controller`
+## 2. Reconciling Proxmox LXC via Flux `tofu-controller`
 
-Point a Flux `Terraform` custom resource at `./deploy/tofu/proxmox/quadlets` using an Ansible-enabled `tf-runner` image:
+Point a Flux `Terraform` custom resource at `./deploy/tofu/proxmox/lxc` using the standard `tofu-controller` runner image:
 
 ```yaml
 apiVersion: infra.contrib.fluxcd.io/v1alpha2
 kind: Terraform
 metadata:
-  name: lab-service-quadlets
+  name: lab-service-lxc
   namespace: flux-system
 spec:
   interval: 15m
   approvePlan: auto
-  path: ./deploy/tofu/proxmox/quadlets
+  path: ./deploy/tofu/proxmox/lxc
   sourceRef:
     kind: GitRepository
     name: lab-service
     namespace: flux-system
 
-  # Use an Ansible-enabled tf-runner image and mount the ESO-managed SSH private key
+  # Mount the ESO-managed SSH private key for Day-1 bootstrap & secret updates
   runnerPodTemplate:
     spec:
-      image: ghcr.io/<your-org>/tf-runner-ansible:<tag>
       volumes:
         - name: ssh-key
           secret:
@@ -111,13 +114,15 @@ spec:
     - name: ssh_public_keys
       value:
         - "ssh-ed25519 AAAA... flux-tofu-runner"
-    - name: enable_ansible
+    - name: enable_ansible_pull
       value: true
-    - name: helm_chart_ref
-      value: "oci://ghcr.io/joeckr/charts/lab-service"
-    - name: helm_chart_version
-      value: "0.4.0"
-    - name: ansible_ssh_private_key_file
+    - name: git_repo_url
+      value: "https://github.com/joeckr/skeleton-lab.git"
+    - name: git_branch
+      value: "main"
+    - name: ansible_pull_interval
+      value: "15m"
+    - name: ssh_private_key_file
       value: "/etc/ssh-key/id_ed25519"
 
   # Sensitive inputs injected from ESO-managed Kubernetes Secrets
@@ -130,13 +135,12 @@ spec:
 
 ### How Updates Flow Automatically
 
-1. **Chart version or bundled playbook change**:
-   - `main.tf` computes `deploy_config_hash` over `ansible/playbook.yml`, `helm_chart_ref`, `helm_chart_version`, and `publish_port` and passes it to `ansible_playbook`.
-   - When you bump `helm_chart_version` (or update the bundled playbook), Flux `tofu-controller` detects the hash change, runs `ansible-playbook`, re-renders the Helm chart into `/etc/containers/systemd/lab-service.yaml`, updates `lab-service.kube`, and reloads/restarts `lab-service`.
+1. **Quadlet or Ansible change pushed to GitHub** (`deploy/quadlets/*` or `deploy/ansible/playbook.yml`):
+   - `ansible-pull.timer` inside the LXC pulls the latest commit on `git_branch`, copies updated Quadlet units into `/etc/containers/systemd/`, and reloads/restarts `lab-service` — no `tofu apply` or inbound SSH needed.
 2. **Secret rotation in ESO**:
-   - ESO updates the Kubernetes `Secret` → `varsFrom` passes the updated `app_secrets` map → OpenTofu re-runs `ansible_playbook` → Ansible re-renders `/etc/containers/systemd/lab-service.yaml` (`0600`, `no_log: true`) with the rotated Helm `Secret` and restarts `lab-service`.
+   - ESO updates the Kubernetes `Secret` → `tofu-controller` detects `app_secrets_hash` changed → re-writes `0600` `/etc/containers/systemd/<hostname>.env` and triggers `ansible-pull.service` to restart `lab-service`.
 3. **Container image updates**:
-   - Handled automatically on the LXC by `podman-auto-update.timer` (enabled by Ansible) with automatic rollback if the healthcheck fails.
+   - Handled automatically on the LXC by `podman-auto-update.timer` (`AutoUpdate=registry`) with automatic rollback if the healthcheck fails.
 
 ---
 

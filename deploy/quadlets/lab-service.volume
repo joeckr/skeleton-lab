@@ -1,0 +1,5 @@
+[Unit]
+Description=Lab Service Data Volume
+
+[Volume]
+VolumeName=lab-data

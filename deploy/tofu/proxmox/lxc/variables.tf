@@ -28,7 +28,7 @@ variable "vm_id" {
 }
 
 variable "hostname" {
-  description = "Hostname for the LXC container"
+  description = "Hostname for the LXC container (also passed to ansible-pull as service_name)"
   type        = string
   default     = "lab-service"
 }
@@ -36,7 +36,7 @@ variable "hostname" {
 variable "description" {
   description = "Container description shown in Proxmox VE"
   type        = string
-  default     = "Lab service LXC container managed by OpenTofu"
+  default     = "Lab service LXC container managed by OpenTofu and ansible-pull"
 }
 
 variable "tags" {
@@ -54,7 +54,7 @@ variable "unprivileged" {
 variable "start_on_boot" {
   description = "Start the container automatically when the Proxmox node boots"
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "cpu_cores" {
@@ -88,7 +88,7 @@ variable "disk_size_gb" {
 }
 
 variable "template_file_id" {
-  description = "Proxmox container template ID (requires Podman 4.4+ for Quadlet, e.g. Debian 13+: local:vztmpl/debian-13-standard_13.1-2_amd64.tar.zst)"
+  description = "Proxmox container template ID (requires Podman 4.4+ for Quadlets, e.g. Debian 13+: local:vztmpl/debian-13-standard_13.1-2_amd64.tar.zst)"
   type        = string
 }
 
@@ -128,57 +128,86 @@ variable "ssh_public_keys" {
   default     = []
 }
 
-variable "enable_ansible" {
-  description = "Run the Ansible playbook to render deploy/helm/ and deploy a Quadlet .kube unit after provisioning the LXC"
+variable "enable_ansible_pull" {
+  description = "Bootstrap git, ansible, and a recurring ansible-pull systemd timer inside the LXC on Day 1"
   type        = bool
   default     = true
 }
 
-variable "ansible_user" {
-  description = "SSH user for Ansible connections to the LXC"
+variable "git_repo_url" {
+  description = "Git repository URL pulled by ansible-pull inside the LXC"
+  type        = string
+  default     = "https://github.com/joeckr/skeleton-lab.git"
+}
+
+variable "git_branch" {
+  description = "Git branch or ref tracked by ansible-pull"
+  type        = string
+  default     = "main"
+}
+
+variable "ansible_pull_playbook" {
+  description = "Path to the Ansible playbook relative to the Git repository root"
+  type        = string
+  default     = "deploy/ansible/playbook.yml"
+}
+
+variable "ansible_pull_interval" {
+  description = "Systemd OnUnitActiveSec interval for recurring ansible-pull runs (e.g. 15m, 1h)"
+  type        = string
+  default     = "15m"
+}
+
+variable "ssh_user" {
+  description = "SSH user for Day-1 ansible-pull bootstrap inside the LXC"
   type        = string
   default     = "root"
 }
 
-variable "ansible_host" {
-  description = "Optional override for Ansible target IP/hostname (defaults to the LXC eth0 IPv4 address)"
+variable "ssh_host" {
+  description = "Optional override for SSH bootstrap IP/hostname (defaults to the LXC eth0 IPv4 address)"
   type        = string
   default     = null
 }
 
-variable "ansible_ssh_private_key_file" {
-  description = "Path to the SSH private key used by Ansible (e.g. mounted from a Kubernetes Secret in Flux tofu-controller)"
+variable "ssh_private_key_file" {
+  description = "Path to the SSH private key used for Day-1 bootstrap (e.g. ~/.ssh/proxmox_lab or mounted Secret in Flux)"
   type        = string
   default     = null
-}
-
-variable "ansible_ssh_common_args" {
-  description = "Extra SSH flags passed to Ansible (defaults to accepting new host keys for ephemeral Flux runners)"
-  type        = string
-  default     = "-o StrictHostKeyChecking=accept-new"
-}
-
-variable "helm_chart_ref" {
-  description = "Helm chart OCI URL (e.g. oci://ghcr.io/joeckr/charts/lab-service) or local path (e.g. ../../../helm)"
-  type        = string
-  default     = "oci://ghcr.io/joeckr/charts/lab-service"
-}
-
-variable "helm_chart_version" {
-  description = "Optional Helm chart version when using an OCI chart reference (e.g. 0.4.0)"
-  type        = string
-  default     = null
-}
-
-variable "publish_port" {
-  description = "Host:container port mapping published by the Quadlet .kube unit"
-  type        = string
-  default     = "8080:8080"
 }
 
 variable "app_secrets" {
-  description = "Sensitive key/value pairs rendered into the Helm Secret for Quadlet (0600 manifest; e.g. from ESO via Flux varsFrom)"
+  description = "Sensitive key/value pairs written to a 0600 EnvironmentFile on the LXC for Quadlets (e.g. from ESO via Flux varsFrom)"
   type        = map(string)
   default     = {}
+  sensitive   = true
+}
+
+variable "git_deploy_key_file" {
+  description = "Optional path to a read-only SSH deploy key for pulling private GitHub repos via ansible-pull"
+  type        = string
+  default     = null
+}
+
+variable "sops_age_key_file" {
+  description = "Optional path to a SOPS age private key file written to /etc/sops/age/keys.txt (0600) for decrypting Git-stored secrets"
+  type        = string
+  default     = null
+}
+
+variable "registry_auths" {
+  description = "Map of container registry hostnames (e.g. dhi.io, ghcr.io) to username/token credentials written to 0600 /etc/containers/auth.json"
+  type = map(object({
+    username = string
+    token    = string
+  }))
+  default   = {}
+  sensitive = true
+}
+
+variable "heartbeat_url" {
+  description = "Optional push monitor URL (e.g. Uptime Kuma or Gatus) pinged via curl after each successful ansible-pull run"
+  type        = string
+  default     = null
   sensitive   = true
 }

@@ -51,8 +51,8 @@ steps {
   }
 
   ["ansible-lint"] {
-    glob = Regex(#"^deploy/tofu/.*/ansible/.*\.(yml|yaml)$"#)
-    check = "for pb in deploy/tofu/*/*/ansible/playbook.yml; do [ -f \"$pb\" ] && ansible-lint \"$pb\"; done"
+    glob = Regex(#"^deploy/ansible/.*\.(yml|yaml)$"#)
+    check = "ansible-lint deploy/ansible/playbook.yml"
   }
 
   ["trivy-config"] {

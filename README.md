@@ -9,9 +9,12 @@ A starter skeleton repository tailored for rapid experimentation, prototyping, a
 ## Features
 
 - **Multi-Target Deployments (`deploy/`)**:
-  - **Helm Chart (`deploy/helm/`)**: Single source of truth for the application workload — deploys directly to Kubernetes with PSS `restricted` defaults (including `readOnlyRootFilesystem: true`), and also renders into a Podman Quadlet `.kube` manifest for LXC/VM hosts.
-  - **OpenTofu (`deploy/tofu/{env}/{target}/`)**: Self-contained, OCI-publishable modules with bundled Ansible rendering `helm_chart_ref` into a Podman Quadlet `.kube` unit:
-    - `deploy/tofu/proxmox/quadlets/` — Unprivileged Proxmox VE LXC (`bpg/proxmox` + `ansible/ansible`).
+  - **Helm Chart (`deploy/helm/`)**: Kubernetes deployment with PSS `restricted` defaults (`readOnlyRootFilesystem: true`, non-root, `ALL` capabilities dropped).
+  - **Podman Quadlets (`deploy/quadlets/`)**: Native, declarative systemd container/volume manifests with `ReadOnly=true`, `DropCapability=ALL`, healthchecks, and `AutoUpdate=registry`.
+  - **Ansible Pull (`deploy/ansible/`)**: Pull-based playbook run inside the LXC via `ansible-pull` on a systemd timer to keep `/etc/containers/systemd/` synced with GitHub.
+  - **OpenTofu (`deploy/tofu/{env}/{target}/`)**: Modular IaC configurations:
+    - `deploy/tofu/proxmox/fcos/` — Fedora CoreOS VM (`bpg/proxmox` + native Ignition) bootstrapping `ansible-pull` + Quadlets with zero SSH provisioners.
+    - `deploy/tofu/proxmox/lxc/` — Unprivileged Proxmox VE LXC (`bpg/proxmox`) that bootstraps `ansible-pull` + systemd timer on Day 1.
     - `deploy/tofu/proxmox/oci/` — Experimental Proxmox VE 9.1+ native OCI-to-LXC (`proxmox_oci_image`, no Ansible/Podman).
     - *Note: Proxmox LXC and OCI deployments may be untested. LXC renders `deploy/helm/` into Podman Quadlets and may require tweaking if chart changes are not Quadlet-compatible; Proxmox VE 9.1+ native OCI-to-LXC is experimental and not guaranteed to work.*
 - **Local Compose (`compose.yml`)**:
@@ -25,8 +28,8 @@ A starter skeleton repository tailored for rapid experimentation, prototyping, a
   - Reusable workflows powered by [`joeckr/ci-templates`](https://github.com/joeckr/ci-templates) (`v1.26.0`):
     - `lint.yml`: Lints GitHub Actions workflows (`actionlint`), Ansible playbooks (`ansible-lint`), Conventional Commits (`commitlint`), OpenTofu (`tofu fmt`, `tofu validate`, `tflint`, `terraform-docs`), and shell scripts (`shellcheck`).
     - `security.yml`: Scans commits and PRs for secret leaks (`betterleaks`), IaC misconfigurations (`trivy-config` across `deploy/`), and workflow security audits (`zizmor`).
-    - `release.yml`: Automated Semantic Versioning, git tagging, release notes, `deploy/helm/Chart.yaml` version syncing, and publishing both the Helm chart and the OpenTofu `proxmox/quadlets` module to GHCR as OCI artifacts.
-    - `test_release.yml`: PR dry-run preview for Semantic Versioning, Helm chart packaging, and OpenTofu OCI module packaging.
+    - `release.yml`: Automated Semantic Versioning, git tagging, release notes, `deploy/helm/Chart.yaml` version syncing, and publishing the Helm chart to GHCR as an OCI artifact.
+    - `test_release.yml`: PR dry-run preview for Semantic Versioning and Helm chart packaging.
 
 ---
 
@@ -35,7 +38,8 @@ A starter skeleton repository tailored for rapid experimentation, prototyping, a
 Extended guides live under [`docs/`](docs/README.md):
 
 - [Deployment Methods](docs/deployment.md) — Local Compose, Helm on Kubernetes, OpenTofu + Ansible (Helm → Quadlet `.kube`) on Proxmox LXC, and adding new deployment targets.
-- [GitOps (Flux CD & External Secrets)](docs/gitops.md) — Reconciling Helm and Proxmox LXC (`tofu-controller` + Ansible runner) with Flux CD and ESO secret injection.
+- [GitOps (Flux CD & External Secrets)](docs/gitops.md) — Reconciling Helm and Proxmox LXC (`tofu-controller` + `ansible-pull`) with Flux CD and ESO secret injection.
+- [Secrets, Private Registries & Alerting](docs/secrets.md) — SOPS + `age` Git secrets, `dhi.io`/`ghcr.io` auth, private GitHub deploy keys, and Uptime Kuma push heartbeats.
 - [Security & Hardened Architecture](docs/security.md) — Kubernetes PSS `restricted` compliance matrix, Proxmox LXC defaults, and hardened Podman setup.
 - [Testing & Validation](docs/testing.md) — 3-tier container/Kubernetes validation workflow and OpenTofu validation.
 
@@ -54,16 +58,18 @@ Extended guides live under [`docs/`](docs/README.md):
 │       ├── release.yml              # Semantic release and Helm chart publishing to GHCR
 │       └── test_release.yml         # PR dry-run test for releases and chart packaging
 ├── deploy/
+│   ├── ansible/                     # Pull-based playbook run via ansible-pull inside the LXC
 │   ├── helm/
-│   │   ├── Chart.yaml               # Helm chart definition (single source of truth)
+│   │   ├── Chart.yaml               # Helm chart definition
 │   │   ├── values.yaml              # Default configuration values
 │   │   ├── .helmignore              # Ignore rules for chart packaging
 │   │   └── templates/               # Kubernetes manifests (Deployment, Service, Ingress, Secret)
+│   ├── quadlets/                    # Native Podman Quadlet manifests (.container, .volume)
 │   └── tofu/
 │       └── proxmox/
-│           ├── quadlets/                 # Self-contained OCI-publishable Proxmox LXC module + bundled Ansible
-│           │   └── ansible/         # Renders Helm chart to a Podman Quadlet .kube unit
-│           └── oci/                 # Experimental Proxmox VE 9.1+ native OCI-to-LXC module
+│           ├── fcos/                # Fedora CoreOS VM (Ignition + ansible-pull + Quadlets)
+│           ├── lxc/                 # Proxmox LXC (bootstraps ansible-pull + Quadlets)
+│           └── oci/                 # Experimental Proxmox VE 9.1+ native OCI-to-LXC
 ├── docs/
 │   ├── README.md                    # Documentation index
 │   ├── deployment.md                # Multi-target deployment guides
@@ -108,17 +114,17 @@ Run tasks with `mise run <task>`:
 | `helm-t` | Render Helm chart templates to `rendered.yaml` | `helm template test deploy/helm/ > rendered.yaml` |
 | `helm-i` | Install Helm chart to current Kubernetes cluster | `helm install test deploy/helm/` |
 | `helm-u` | Uninstall Helm chart release from cluster | `helm uninstall test` |
-| `tofu-init [target]` | Initialize OpenTofu for a target (default: `proxmox/quadlets`) | `tofu -chdir=deploy/tofu/<target> init` |
+| `tofu-init [target]` | Initialize OpenTofu for a target (default: `proxmox/lxc`) | `tofu -chdir=deploy/tofu/<target> init` |
 | `tofu-fmt` | Format all OpenTofu files under `deploy/tofu/` | `tofu fmt -recursive deploy/tofu` |
 | `tofu-validate [target]` | Validate OpenTofu config (target or all targets) | `tofu -chdir=deploy/tofu/<target> validate` |
-| `tofu-plan [target]` | Plan OpenTofu changes (default: `proxmox/quadlets`) | `tofu -chdir=deploy/tofu/<target> plan` |
-| `tofu-apply [target]` | Apply OpenTofu config (default: `proxmox/quadlets`) | `tofu -chdir=deploy/tofu/<target> apply` |
-| `tofu-destroy [target]` | Destroy OpenTofu resources (default: `proxmox/quadlets`) | `tofu -chdir=deploy/tofu/<target> destroy` |
-| `tofu-test [target]` | One-command test deploy using `terraform.tfvars` & `~/.ssh/proxmox_lab` | `tofu init && tofu apply` (default: `proxmox/quadlets`) |
-| `tofu-test-d [target]` | Destroy test deployment for a target | `tofu destroy` (default: `proxmox/quadlets`) |
+| `tofu-plan [target]` | Plan OpenTofu changes (default: `proxmox/lxc`) | `tofu -chdir=deploy/tofu/<target> plan` |
+| `tofu-apply [target]` | Apply OpenTofu config (default: `proxmox/lxc`) | `tofu -chdir=deploy/tofu/<target> apply` |
+| `tofu-destroy [target]` | Destroy OpenTofu resources (default: `proxmox/lxc`) | `tofu -chdir=deploy/tofu/<target> destroy` |
+| `tofu-test [target]` | One-command test deploy using `terraform.tfvars` & `~/.ssh/proxmox_lab` | `tofu init && tofu apply` (default: `proxmox/lxc`) |
+| `tofu-test-d [target]` | Destroy test deployment for a target | `tofu destroy` (default: `proxmox/lxc`) |
 | `tofu-docs [target]` | Regenerate OpenTofu README docs (target or all targets) | `terraform-docs markdown table ...` |
-| `ansible-check [target]` | Dry-run bundled Ansible playbook (default: `proxmox/quadlets`) | `ansible-playbook --check --diff ...` |
-| `ansible-deploy [target]` | Deploy Quadlet units with bundled Ansible (default: `proxmox/quadlets`) | `ansible-playbook ...` |
+| `ansible-check` | Dry-run the `ansible-pull` playbook locally | `ansible-playbook --check --diff -i localhost, -c local deploy/ansible/playbook.yml` |
+| `ansible-lint` | Lint the `ansible-pull` playbook | `ansible-lint deploy/ansible/playbook.yml` |
 | `trivy-config` | Scan `deploy/` for IaC misconfigurations | `trivy config --severity CRITICAL,HIGH --exit-code 1 deploy` |
 | `trivy-fs` | Scan repository filesystem for security vulnerabilities | `trivy fs .` |
 

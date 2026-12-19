@@ -1,0 +1,235 @@
+- name: Reconcile lab-service Podman Quadlets via ansible-pull
+  hosts: localhost
+  connection: local
+  become: true
+
+  vars:
+    quadlets_src_dir: "{{ playbook_dir }}/../quadlets"
+    quadlets_dest_dir: /etc/containers/systemd
+    service_name: lab-service
+    enable_auto_update: true
+    enable_unattended_upgrades: true
+    unattended_upgrades_auto_reboot: false
+    healthcheck_url: "http://127.0.0.1:8080"
+    quadlet_files:
+      - lab-service.volume
+      - lab-service.container
+    secrets_env_file: "{{ quadlets_dest_dir }}/{{ service_name }}.env"
+    secrets_dropin_dir: "{{ quadlets_dest_dir }}/{{ service_name }}.container.d"
+    secrets_dropin_file: "{{ secrets_dropin_dir }}/10-secrets.conf"
+    sops_encrypted_file: "{{ quadlets_src_dir }}/secrets.enc.env"
+    sops_age_key_path: /etc/sops/age/keys.txt
+    sops_version: "3.9.4"
+
+  tasks:
+    - name: Check if host is ostree-based (e.g. Fedora CoreOS)
+      ansible.builtin.stat:
+        path: /run/ostree-booted
+      register: ostree_booted
+
+    - name: Update apt package cache on Debian-family hosts
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+      when: ansible_facts['os_family'] == 'Debian'
+
+    - name: Install Podman
+      ansible.builtin.package:
+        name: podman
+        state: present
+      when: not ostree_booted.stat.exists
+
+    - name: Install unattended-upgrades on Debian-family hosts
+      ansible.builtin.package:
+        name: unattended-upgrades
+        state: present
+      when:
+        - enable_unattended_upgrades
+        - not ostree_booted.stat.exists
+        - ansible_facts['os_family'] == 'Debian'
+
+    - name: Enable automatic daily security updates on Debian-family hosts
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/20auto-upgrades
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          APT::Periodic::Update-Package-Lists "1";
+          APT::Periodic::Unattended-Upgrade "1";
+      when:
+        - enable_unattended_upgrades
+        - not ostree_booted.stat.exists
+        - ansible_facts['os_family'] == 'Debian'
+
+    - name: Configure unattended-upgrades for security patches only
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/52unattended-upgrades-local
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          Unattended-Upgrade::Origins-Pattern {
+            "origin=Debian,codename=${distro_codename}-security";
+            "origin=Ubuntu,archive=${distro_codename}-security";
+          };
+          Unattended-Upgrade::Remove-Unused-Dependencies "true";
+          Unattended-Upgrade::Automatic-Reboot "{{ unattended_upgrades_auto_reboot | ternary('true', 'false') }}";
+      when:
+        - enable_unattended_upgrades
+        - not ostree_booted.stat.exists
+        - ansible_facts['os_family'] == 'Debian'
+
+    - name: Ensure Quadlet systemd directory exists
+      ansible.builtin.file:
+        path: "{{ quadlets_dest_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Sync native Quadlet unit files
+      ansible.builtin.copy:
+        src: "{{ quadlets_src_dir }}/{{ item }}"
+        dest: "{{ quadlets_dest_dir }}/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: "{{ quadlet_files }}"
+      notify: Reload systemd and restart service
+
+    - name: Check for SOPS-encrypted secrets file in repository
+      ansible.builtin.stat:
+        path: "{{ sops_encrypted_file }}"
+      register: sops_encrypted_stat
+
+    - name: Check for SOPS age private key on host
+      ansible.builtin.stat:
+        path: "{{ sops_age_key_path }}"
+      register: sops_age_key_stat
+
+    - name: Check whether SOPS binary is already installed
+      ansible.builtin.stat:
+        path: /usr/local/bin/sops
+      register: sops_bin_stat
+      when:
+        - sops_encrypted_stat.stat.exists
+        - sops_age_key_stat.stat.exists
+
+    - name: Install SOPS binary when encrypted secrets and age key are present
+      ansible.builtin.get_url:
+        url: >-
+          https://github.com/getsops/sops/releases/download/v{{ sops_version }}/sops-v{{ sops_version }}.linux.{{
+            'arm64' if ansible_facts['architecture'] in ['aarch64', 'arm64'] else 'amd64'
+          }}
+        dest: /usr/local/bin/sops
+        owner: root
+        group: root
+        mode: "0755"
+      when:
+        - sops_encrypted_stat.stat.exists
+        - sops_age_key_stat.stat.exists
+        - not sops_bin_stat.stat.exists
+
+    - name: Decrypt SOPS secrets file
+      ansible.builtin.command:
+        argv:
+          - /usr/local/bin/sops
+          - --input-type
+          - dotenv
+          - --output-type
+          - dotenv
+          - -d
+          - "{{ sops_encrypted_file }}"
+      environment:
+        SOPS_AGE_KEY_FILE: "{{ sops_age_key_path }}"
+      register: sops_decrypted
+      changed_when: false
+      no_log: true
+      when:
+        - sops_encrypted_stat.stat.exists
+        - sops_age_key_stat.stat.exists
+
+    - name: Write decrypted SOPS secrets to Quadlet environment file (0600)
+      ansible.builtin.copy:
+        dest: "{{ secrets_env_file }}"
+        owner: root
+        group: root
+        mode: "0600"
+        content: "{{ sops_decrypted.stdout }}\n"
+      no_log: true
+      when:
+        - sops_encrypted_stat.stat.exists
+        - sops_age_key_stat.stat.exists
+      notify: Reload systemd and restart service
+
+    - name: Check whether a secrets environment file exists on host
+      ansible.builtin.stat:
+        path: "{{ secrets_env_file }}"
+      register: secrets_env_stat
+
+    - name: Ensure Quadlet drop-in directory exists when secrets file is present
+      ansible.builtin.file:
+        path: "{{ secrets_dropin_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      when: secrets_env_stat.stat.exists
+
+    - name: Configure Quadlet drop-in to load secrets EnvironmentFile
+      ansible.builtin.copy:
+        dest: "{{ secrets_dropin_file }}"
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          [Container]
+          EnvironmentFile={{ secrets_env_file }}
+      when: secrets_env_stat.stat.exists
+      notify: Reload systemd and restart service
+
+    - name: Remove Quadlet secrets drop-in when no secrets file is present
+      ansible.builtin.file:
+        path: "{{ secrets_dropin_file }}"
+        state: absent
+      when: not secrets_env_stat.stat.exists
+      notify: Reload systemd and restart service
+
+    - name: Apply systemd reload/restart if Quadlet files changed
+      ansible.builtin.meta: flush_handlers
+
+    - name: Ensure lab-service is running
+      ansible.builtin.systemd_service:
+        name: "{{ service_name }}"
+        state: started
+
+    - name: Enable Podman auto-update timer
+      ansible.builtin.systemd_service:
+        name: podman-auto-update.timer
+        enabled: true
+        state: started
+      when: enable_auto_update
+
+    - name: Verify service HTTP health before reporting success
+      ansible.builtin.uri:
+        url: "{{ healthcheck_url }}"
+        status_code: 200
+        timeout: 5
+      register: healthcheck_result
+      retries: 5
+      delay: 3
+      until: healthcheck_result.status == 200
+      when: healthcheck_url | length > 0
+
+  handlers:
+    - name: Reload systemd daemon
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      listen: Reload systemd and restart service
+
+    - name: Restart lab-service after systemd reload
+      ansible.builtin.systemd_service:
+        name: "{{ service_name }}"
+        state: restarted
+      listen: Reload systemd and restart service

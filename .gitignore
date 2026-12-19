@@ -42,5 +42,7 @@ override.tf.json
 terraform.rc
 
 # Ansible
-deploy/tofu/**/ansible/inventory.yml
 *.retry
+
+# Plaintext Quadlet secrets (only commit encrypted secrets.enc.env)
+deploy/quadlets/secrets.env

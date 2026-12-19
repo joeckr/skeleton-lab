@@ -161,7 +161,7 @@ mise run helm-u
 
 ---
 
-## OpenTofu Validation (`deploy/tofu/proxmox/quadlets/`)
+## OpenTofu Validation (`deploy/tofu/proxmox/lxc/`)
 
 Before applying infrastructure changes to Proxmox VE, validate formatting, syntax, and execution plans:
 

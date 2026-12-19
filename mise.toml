@@ -1,19 +1,21 @@
 [tools]
-betterleaks = "latest"
+"github:betterleaks/betterleaks" = "v1.9.0"
 "go:github.com/google/addlicense" = "v1.2.0"
 trivy = "v0.74.0"
 helm = "v3.14.0"
-opentofu = "latest"
-tflint = "latest"
+opentofu = "1.13.10"
+"github:FiloSottile/age" = "v1.2.1"
+"github:getsops/sops" = "v3.9.4"
+tflint = "0.66.0"
 terraform-docs = "0.20.0"
-"pipx:ansible-lint" = "latest"
+"pipx:ansible-lint" = "26.11.0"
 actionlint = "v1.7.1"
-shellcheck = "latest"
-zizmor = "latest"
-hk = "latest"
-pkl = "latest"
-tombi = "latest"
-yamllint = "latest"
+shellcheck = "0.11.0"
+"github:zizmorcore/zizmor" = "v1.31.1"
+hk = "2.9.0"
+pkl = "0.32.2"
+"pipx:tombi" = "1.9.7"
+yamllint = "1.38.0"
 
 [env]
 _.file = { path = "~/.mise/.env", redact = true }
@@ -115,10 +117,10 @@ helm dependency build deploy/helm/
 """
 
 [tasks.tofu-init]
-description = "Initialize OpenTofu for a target (default: proxmox/quadlets)"
-usage = 'arg "[target]" default="proxmox/quadlets"'
+description = "Initialize OpenTofu for a target (default: proxmox/lxc)"
+usage = 'arg "[target]" default="proxmox/lxc"'
 run = """
-TARGET="${usage_target:-${TOFU_TARGET:-proxmox/quadlets}}"
+TARGET="${usage_target:-${TOFU_TARGET:-proxmox/lxc}}"
 tofu -chdir="deploy/tofu/$TARGET" init
 """
 
@@ -143,38 +145,38 @@ fi
 """
 
 [tasks.tofu-plan]
-description = "Plan OpenTofu changes for a target (default: proxmox/quadlets)"
-usage = 'arg "[target]" default="proxmox/quadlets"'
+description = "Plan OpenTofu changes for a target (default: proxmox/lxc)"
+usage = 'arg "[target]" default="proxmox/lxc"'
 run = """
-TARGET="${usage_target:-${TOFU_TARGET:-proxmox/quadlets}}"
+TARGET="${usage_target:-${TOFU_TARGET:-proxmox/lxc}}"
 tofu -chdir="deploy/tofu/$TARGET" plan
 """
 
 [tasks.tofu-apply]
-description = "Apply OpenTofu config for a target (default: proxmox/quadlets)"
+description = "Apply OpenTofu config for a target (default: proxmox/lxc)"
 raw = true
-usage = 'arg "[target]" default="proxmox/quadlets"'
+usage = 'arg "[target]" default="proxmox/lxc"'
 run = """
-TARGET="${usage_target:-${TOFU_TARGET:-proxmox/quadlets}}"
+TARGET="${usage_target:-${TOFU_TARGET:-proxmox/lxc}}"
 tofu -chdir="deploy/tofu/$TARGET" apply
 """
 
 [tasks.tofu-destroy]
-description = "Destroy OpenTofu resources for a target (default: proxmox/quadlets)"
+description = "Destroy OpenTofu resources for a target (default: proxmox/lxc)"
 raw = true
-usage = 'arg "[target]" default="proxmox/quadlets"'
+usage = 'arg "[target]" default="proxmox/lxc"'
 run = """
-TARGET="${usage_target:-${TOFU_TARGET:-proxmox/quadlets}}"
+TARGET="${usage_target:-${TOFU_TARGET:-proxmox/lxc}}"
 tofu -chdir="deploy/tofu/$TARGET" destroy
 """
 
 [tasks.tofu-test]
-description = "Test-deploy a target using terraform.tfvars and ~/.ssh/proxmox_lab (default: proxmox/quadlets)"
+description = "Test-deploy a target using terraform.tfvars and ~/.ssh/proxmox_lab (default: proxmox/lxc)"
 raw = true
-usage = 'arg "[target]" default="proxmox/quadlets"'
+usage = 'arg "[target]" default="proxmox/lxc"'
 run = """
 set -euo pipefail
-TARGET="${usage_target:-${TOFU_TARGET:-proxmox/quadlets}}"
+TARGET="${usage_target:-${TOFU_TARGET:-proxmox/lxc}}"
 DIR="deploy/tofu/$TARGET"
 TFVARS="$DIR/terraform.tfvars"
 if [ ! -f "$TFVARS" ]; then
@@ -187,7 +189,7 @@ SSH_KEY="${PROXMOX_SSH_KEY:-$HOME/.ssh/proxmox_lab}"
 if [ -f "${SSH_KEY}.pub" ]; then
   PUB_KEY="$(cat "${SSH_KEY}.pub")"
   export TF_VAR_ssh_public_keys='["'"$PUB_KEY"'"]'
-  export TF_VAR_ansible_ssh_private_key_file="$SSH_KEY"
+  export TF_VAR_ssh_private_key_file="$SSH_KEY"
 fi
 
 tofu -chdir="$DIR" init
@@ -195,11 +197,11 @@ tofu -chdir="$DIR" apply
 """
 
 [tasks.tofu-test-d]
-description = "Destroy the test deployment for a target (default: proxmox/quadlets)"
+description = "Destroy the test deployment for a target (default: proxmox/lxc)"
 raw = true
-usage = 'arg "[target]" default="proxmox/quadlets"'
+usage = 'arg "[target]" default="proxmox/lxc"'
 run = """
-TARGET="${usage_target:-${TOFU_TARGET:-proxmox/quadlets}}"
+TARGET="${usage_target:-${TOFU_TARGET:-proxmox/lxc}}"
 tofu -chdir="deploy/tofu/$TARGET" destroy
 """
 
@@ -218,21 +220,28 @@ fi
 """
 
 [tasks.ansible-check]
-description = "Dry-run bundled Ansible playbook for a target (default: proxmox/quadlets)"
-usage = 'arg "[target]" default="proxmox/quadlets"'
+description = "Dry-run the ansible-pull playbook locally (--check --diff)"
 run = """
-TARGET="${usage_target:-${TOFU_TARGET:-proxmox/quadlets}}"
-DIR="deploy/tofu/$TARGET/ansible"
-ansible-playbook --check --diff -i "$DIR/inventory.yml" "$DIR/playbook.yml"
+ansible-playbook --check --diff -i localhost, -c local deploy/ansible/playbook.yml
 """
 
-[tasks.ansible-deploy]
-description = "Run bundled Ansible playbook for a target (default: proxmox/quadlets)"
-usage = 'arg "[target]" default="proxmox/quadlets"'
+[tasks.ansible-lint]
+description = "Lint the ansible-pull playbook"
 run = """
-TARGET="${usage_target:-${TOFU_TARGET:-proxmox/quadlets}}"
-DIR="deploy/tofu/$TARGET/ansible"
-ansible-playbook -i "$DIR/inventory.yml" "$DIR/playbook.yml"
+ansible-lint deploy/ansible/playbook.yml
+"""
+
+[tasks.sops-encrypt]
+description = "Encrypt deploy/quadlets/secrets.env into deploy/quadlets/secrets.enc.env using SOPS + age"
+run = """
+sops --input-type dotenv --output-type dotenv -e deploy/quadlets/secrets.env > deploy/quadlets/secrets.enc.env
+"""
+
+[tasks.sops-edit]
+description = "Edit deploy/quadlets/secrets.enc.env in-place with SOPS"
+raw = true
+run = """
+sops --input-type dotenv --output-type dotenv deploy/quadlets/secrets.enc.env
 """
 
 [tasks.trivy-config]

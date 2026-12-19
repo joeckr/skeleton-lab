@@ -1,0 +1,26 @@
+[Unit]
+Description=Lab Service
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+ContainerName=lab-service
+# Pinned to minor version `1.30-debian13` so AutoUpdate=registry pulls 1.30.x security patches without major jumps
+Image=dhi.io/nginx:1.30-debian13
+AutoUpdate=registry
+PublishPort=8080:8080
+Environment=ENV=lab
+Environment=LOG_LEVEL=debug
+Volume=lab-service.volume:/tmp/data
+ReadOnly=true
+Tmpfs=/tmp
+Tmpfs=/var/cache/nginx
+DropCapability=ALL
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target default.target

@@ -1,0 +1,8 @@
+# SOPS encryption rules for Git-stored encrypted secrets (see docs/secrets.md).
+# Replace the placeholder age public key below with your own key from `age-keygen`:
+#   age-keygen -o ~/.config/sops/age/keys.txt
+#   grep "public key:" ~/.config/sops/age/keys.txt
+creation_rules:
+  - path_regex: deploy/quadlets/secrets\.enc\.env$
+    age: >-
+      age1replace0with0your0actual0age0public0key0from0age0keygen000000

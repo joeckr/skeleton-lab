@@ -7,7 +7,7 @@ opentofu = "latest"
 tflint = "latest"
 terraform-docs = "0.20.0"
 "pipx:ansible-lint" = "latest"
-actionlint = "v1.7.1"
+arbitre = "latest"
 shellcheck = "latest"
 zizmor = "latest"
 hk = "latest"
@@ -18,15 +18,22 @@ yamllint = "latest"
 [env]
 _.file = { path = "~/.mise/.env", redact = true }
 
+[hooks]
+enter = { task = "install" }
+
 [tasks.install]
 description = "Install tools, hook up hooks, configure repo settings, and prepare environment"
 depends = ["repo-settings"]
+sources = ["mise.toml", "hk.pkl"]
+outputs = { auto = true }
 run = """
 hk install --mise
 """
 
 [tasks.repo-settings]
 description = "Configure GitHub repository settings, security alerts, and default-branch protection ruleset"
+sources = ["mise.toml"]
+outputs = { auto = true }
 run = """
 if command -v gh >/dev/null 2>&1 && git remote get-url origin >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
   gh repo edit --delete-branch-on-merge --enable-auto-merge || true
